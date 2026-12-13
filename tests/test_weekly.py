@@ -67,6 +67,32 @@ def test_next_school_day_skips_the_weekend(on, expected):
     assert next_school_day(on) == expected
 
 
+def test_a_weekend_scheduled_lesson_still_shows_in_the_backlog(tmp_path):
+    """A lesson scheduled for a Saturday/Sunday has no Mon-Fri column to land on,
+    so it must surface in the backlog on EVERY week's board -- otherwise it's
+    invisible on any week but its own and reads as lost. Reported: reopened cards
+    'missing ... they arent in the backlog either' after landing on a weekend."""
+    db = Database(tmp_path / "wk.db")
+    student = db.ensure_default_student()
+    lid = db.save_lesson(
+        student["id"], agent="khan", subject="science", topic="t", title="U7 2. Space",
+        payload={"title": "U7 2. Space"},
+        metadata={"planned_for": "2026-12-12", "week_start": "2026-12-07", "source": "khan"},
+    )
+
+    def in_backlog(board):
+        return any(i.get("id") == lid for _k, i in board["backlog"])
+
+    # Its own week, and a completely different week -- found in the backlog both ways.
+    own = board_for_week(db, student, date(2026, 12, 7), today=date(2026, 12, 12))
+    other = board_for_week(db, student, date(2026, 11, 30), today=date(2026, 12, 12))
+    assert in_backlog(own)
+    assert in_backlog(other)
+    # ...and listed once, not duplicated, on its own week.
+    assert sum(1 for _k, i in own["backlog"] if i.get("id") == lid) == 1
+    db.close()
+
+
 def test_week_dates_is_monday_through_thursday_only():
     dates = week_dates(date(2026, 8, 10))
     assert dates == [date(2026, 8, 10), date(2026, 8, 11), date(2026, 8, 12), date(2026, 8, 13)]

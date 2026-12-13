@@ -340,7 +340,18 @@ def board_for_week(
         if lesson["agent"] in PARENT_PAPERWORK_AGENTS:
             continue  # parent paperwork, not a card he's assigned -- never on the board
         metadata = lesson.get("metadata") or {}
-        if lesson["status"] == "planned" and is_backlogged(lesson, today_iso):
+        # A planned lesson surfaces in the backlog when it's parked/stale OR when
+        # it's scheduled for a weekend day: lessons_for_week only queries Mon-Fri,
+        # so a Saturday/Sunday lesson is invisible on every week but the one being
+        # viewed (where _place_scheduled parks it) and would otherwise be lost on
+        # any other week's board. The other five story types already guard this
+        # with _stuck_on_an_untracked_weekday; lessons must too. Reported: cards
+        # "missing ... they arent in the backlog either" after a reopen landed one
+        # on a weekend 'today'.
+        if lesson["status"] == "planned" and (
+            is_backlogged(lesson, today_iso)
+            or _stuck_on_an_untracked_weekday(metadata.get("planned_for"))
+        ):
             board["backlog"].append(("lesson", lesson))
             continue
         if (
