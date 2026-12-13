@@ -104,32 +104,45 @@ def test_unknown_track_raises(db, student):
         enrichment.generate_activity(db, student, "underwater_basket_weaving")
 
 
-def test_generated_card_is_scheduled_and_lands_on_the_board(db, student):
+def test_generated_card_is_scheduled_and_lands_on_the_board(db, student, monkeypatch):
     """An enrichment card is a first-class board card now: it's stamped with
     today's date so it sits on a weekday column (schedulable + movable), not just
     the undated 'today, newest-only' fallback. Reported: 'i want those cards just
-    like all other cards ... so i can move them around.'"""
-    from datetime import date, timedelta
+    like all other cards ... so i can move them around.'
+
+    Generation date is pinned to a weekday: the board only has Mon-Fri columns, so
+    a card generated on a real-world weekend would have no column to land on -- a
+    property of the board, not a regression -- and that must not flake the test."""
+    import datetime as _dt
 
     from compass import weekly
 
+    this_week_monday = _dt.date.today() - _dt.timedelta(days=_dt.date.today().weekday())
+    wednesday = this_week_monday + _dt.timedelta(days=2)  # always a weekday
+
+    class _FixedDate(_dt.date):
+        @classmethod
+        def today(cls):
+            return cls(wednesday.year, wednesday.month, wednesday.day)
+
+    monkeypatch.setattr("compass.agents.enrichment.date", _FixedDate)
+
     lesson_id = _generate(db, student, "art_music")
     meta = db.get_lesson(lesson_id)["metadata"]
-    assert meta["planned_for"] == date.today().isoformat()
-    assert meta["week_start"]
+    assert meta["planned_for"] == wednesday.isoformat()
+    assert meta["week_start"] == this_week_monday.isoformat()
 
-    monday = date.today() - timedelta(days=date.today().weekday())
-    board = weekly.board_for_week(db, student, monday)
+    board = weekly.board_for_week(db, student, this_week_monday)
     on_a_day = any(
         i.get("id") == lesson_id
         for day, items in board.items() if day != "backlog"
         for _k, i in items
     )
     assert on_a_day, "the art card should sit on a board day column"
-    # and it still surfaces in his do-it enrichment block for today
+    # and it still surfaces in his do-it enrichment block on its day
     due = weekly.due_lessons(
         db.list_enrichment_activities(student["id"], "art_music", include_done=False),
-        date.today().isoformat(),
+        wednesday.isoformat(),
     )
     assert any(a["id"] == lesson_id for a in due)
 

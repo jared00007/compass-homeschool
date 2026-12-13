@@ -22,9 +22,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 HOME_PATH = str(REPO_ROOT / "Home.py")
 THIS_WEEK_PATH = str(REPO_ROOT / "pages" / "14_Mission_Control.py")
 
-# A fixed Monday, not date.today() -- the page's own date_input is set
-# explicitly below regardless, so this just needs to be *a* Monday.
-TARGET_MONDAY = weekly.week_start(date(2026, 11, 23))
+# Next week's Monday -- a future week, anchored to *today* rather than a fixed
+# calendar date. A hardcoded date (originally 2026-11-23) silently rots as real
+# time passes it: once its week has fully elapsed, lessons planned there are
+# treated as stale/backlogged and fall off the day grid, so board tests that
+# expect them on a day column start failing for no code reason. Keeping it a
+# future week relative to today keeps those lessons "planned ahead," never stale.
+TARGET_MONDAY = weekly.week_start(date.today() + timedelta(days=14))
 
 
 def _switch_mc_view(at, view_key):
