@@ -1211,6 +1211,46 @@ def test_reopen_a_mistakenly_approved_card_from_the_record_view(monkeypatch, tmp
     assert (lesson["metadata"] or {}).get("planned_for") == datetime.date.today().isoformat()
 
 
+def test_reopen_right_from_the_activity_row_in_the_record(monkeypatch, tmp_path):
+    """The logged-hours entry for a mistakenly-approved lesson carries its own
+    '↩️ Reopen' next to Delete, so a parent fixes it where they're looking instead
+    of hunting the completed-lessons list. Reported: 'i dont see where i can
+    adjust a completed record?'"""
+    import datetime
+
+    st.cache_resource.clear()
+    db_path = tmp_path / "reopen_row.db"
+    monkeypatch.setattr(config, "DEFAULT_DB_PATH", str(db_path))
+    db = Database(db_path)
+    student = db.ensure_default_student()
+    lid = db.save_lesson(
+        student["id"], agent="khan", subject="science", topic="t", title="Climate",
+        payload={"title": "Climate"},
+        metadata={"planned_for": "2026-12-12", "source": "khan"},
+    )
+    db.mark_student_done(lid)
+    aid = db.log_activity(student_id=student["id"], title="Climate", tier="core",
+                          primary_subject="science", minutes=40,
+                          subject_credits={"science": 40}, occurred_on="2026-12-12",
+                          source="khan", lesson_id=lid)
+    db.close()
+
+    at, _ = _open_review_tab(monkeypatch, db_path)
+    _switch_view(at, "records")
+    reopen = [b for b in at.button if (b.key or "") == f"reopen_act_{aid}"]
+    assert reopen, [b.key for b in at.button if "reopen" in (b.key or "") or "del_act" in (b.key or "")]
+    reopen[0].click().run()
+    assert not at.exception, [e.message for e in at.exception]
+
+    db = Database(db_path)
+    lesson = db.get_lesson(lid)
+    acts = db.list_activities(student["id"])
+    db.close()
+    assert lesson["status"] == "planned"                 # reopened
+    assert acts == []                                    # the mistaken hours are gone
+    assert (lesson["metadata"] or {}).get("planned_for") == datetime.date.today().isoformat()
+
+
 def test_set_up_a_course_nudge_creates_the_course_in_one_click(monkeypatch, tmp_path):
     """The 'Set up a <subject> course' nudge (for a subject with no course yet)
     used to only pre-fill the hidden Add tab and rerun -- a rerun snaps tabs back,

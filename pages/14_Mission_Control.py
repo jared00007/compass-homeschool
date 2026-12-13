@@ -1182,9 +1182,17 @@ if mc_view == "records":
             metrics[1].metric("Hours", round(total / 60, 1))
             metrics[2].metric("Days", len({a["occurred_on"] for a in activities}))
 
+            # Which activities came from approving a lesson that's now completed --
+            # those are the ones a parent can "reopen" (undo the approval) right
+            # from the record, instead of hunting for the card in the completed-
+            # lessons list below. One query, built into a set.
+            completed_lesson_ids = {
+                lesson["id"] for lesson in db.lessons_by_status(student["id"], ("completed",))
+            }
             for activity in activities:
+                reopenable = activity.get("lesson_id") in completed_lesson_ids
                 with st.container(border=True):
-                    columns = st.columns([5, 1])
+                    columns = st.columns([4, 1, 1] if reopenable else [5, 1])
                     where = f" · {activity['location']}" if activity["location"] else ""
                     columns[0].markdown(
                         f"**{activity['occurred_on']} — {md(activity['title'])}** "
@@ -1202,7 +1210,26 @@ if mc_view == "records":
                     columns[0].markdown(
                         f"<small>Credit: {credit_summary}</small>", unsafe_allow_html=True
                     )
-                    if columns[1].button("Delete", key=f"del_act_{activity['id']}"):
+                    # Approved by mistake and it still needs doing? Reopen it right
+                    # here -- removes these hours and puts the card back on today's
+                    # board. Reported: "i dont see where i can adjust a completed
+                    # record?" Only shows for an entry that came from a completed
+                    # lesson; Delete (hours only) stays for everything.
+                    if reopenable:
+                        if columns[1].button(
+                            "↩️ Reopen", key=f"reopen_act_{activity['id']}",
+                            help="Put the lesson back on today's board to redo — "
+                                 "this removes these logged hours.",
+                        ):
+                            lid = activity["lesson_id"]
+                            db.reopen_lesson(lid)
+                            db.reschedule_lesson(lid, date.today().isoformat())
+                            st.toast("↩️ Reopened — it's back on today's board.")
+                            st.rerun()
+                        delete_col = columns[2]
+                    else:
+                        delete_col = columns[1]
+                    if delete_col.button("Delete", key=f"del_act_{activity['id']}"):
                         db.delete_activity(activity["id"])
                         st.rerun()
 
