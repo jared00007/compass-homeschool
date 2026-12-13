@@ -3492,6 +3492,29 @@ class Database:
         self.conn.execute("DELETE FROM lessons WHERE id = ?", (lesson_id,))
         self.conn.commit()
 
+    def reopen_lesson(self, lesson_id: int) -> int:
+        """Undo an approval: take a completed lesson back to 'planned' so it can
+        be done (and reassigned to a day). Deletes the hours the approval logged
+        for it -- every activity tied to this lesson, whose subject-credit rows
+        cascade with it -- so reopening never leaves phantom time on the record,
+        and clears the 'done'/quiz/Khan-score signals so it reads as a fresh
+        card. Does NOT set a day; the caller reschedules. Reported: a Khan card
+        'accidentally approved' that 'still need[s] to be done.' Returns how many
+        logged activities were removed."""
+        cur = self.conn.execute(
+            "DELETE FROM activities WHERE lesson_id = ?", (lesson_id,)
+        )
+        removed = int(cur.rowcount or 0)
+        self.conn.execute(
+            "UPDATE lessons SET status = 'planned', "
+            "metadata = json_remove(metadata, '$.student_done_on', "
+            "'$.quiz_result', '$.khan_result') "
+            "WHERE id = ?",
+            (lesson_id,),
+        )
+        self.conn.commit()
+        return removed
+
     # -- messages (the parent <-> student chat thread) ------------------------
 
     _MESSAGE_SENDERS = ("parent", "student")

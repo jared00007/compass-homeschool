@@ -362,6 +362,27 @@ def _render_review_card_body(lesson: dict, today_iso: str) -> None:
                 schedule=lambda d, lid=lesson["id"]: db.reschedule_lesson(lid, d) if d else None,
             )
 
+    # A card approved by mistake that still needs doing: reopen it. This clears
+    # the hours the approval logged and puts the card back on today's board as a
+    # fresh 'to-do'. Reported: "these records I accidentally approved and they
+    # still need to be done ... how do I get the khan card back ... onto his board?"
+    if lesson["status"] == "completed":
+        st.divider()
+        st.caption(
+            "Approved by mistake and it still needs to be done? **Reopen** it — "
+            "that removes the hours this approval logged and puts the card back on "
+            "**today's board** for him to do."
+        )
+        if st.button(
+            "↩️ Reopen & put back on the board",
+            key=f"reopen_lesson_{lesson['id']}", type="primary", width="stretch",
+        ):
+            removed = db.reopen_lesson(lesson["id"])
+            db.reschedule_lesson(lesson["id"], today_iso)
+            hrs = " (cleared the logged hours)" if removed else ""
+            st.toast(f"↩️ Reopened and put on today's board{hrs}.")
+            st.rerun()
+
 
 def _render_review_card(lesson: dict, today_iso: str, *, open: bool = False) -> None:
     """One lesson's review row: a subject chip + one-line summary, with the

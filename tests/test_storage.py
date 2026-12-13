@@ -162,6 +162,38 @@ def test_migrate_backfills_the_done_signal_on_a_marked_done_lesson(tmp_path):
     database.close()
 
 
+def test_reopen_lesson_undoes_an_approval(db, student):
+    """Reopening an accidentally-approved lesson takes it back to 'planned',
+    deletes the hours the approval logged (and their cascaded subject credits),
+    and clears the done/quiz/Khan-score signals so it reads fresh. Reported: a
+    Khan card 'accidentally approved' that 'still need[s] to be done.'"""
+    sid = student["id"]
+    lid = db.save_lesson(
+        sid, agent="khan", subject="science", topic="t", title="Climate",
+        payload={"title": "Climate"},
+        metadata={"planned_for": "2026-12-12", "source": "khan",
+                  "quiz_result": {"correct": 3, "total": 4},
+                  "khan_result": {"percent": 80, "kind": "practice"}},
+    )
+    db.mark_student_done(lid)
+    db.log_activity(student_id=sid, title="Climate", tier="core",
+                    primary_subject="science", minutes=40,
+                    subject_credits={"science": 40}, occurred_on="2026-12-12",
+                    source="khan", lesson_id=lid)
+    assert db.get_lesson(lid)["status"] == "completed"
+    assert len(db.list_activities(sid)) == 1
+
+    removed = db.reopen_lesson(lid)
+    assert removed == 1                                   # the logged hours are gone
+    assert db.list_activities(sid) == []
+    assert db.conn.execute("SELECT COUNT(*) FROM activity_subject_credits").fetchone()[0] == 0
+    lesson = db.get_lesson(lid)
+    meta = lesson["metadata"] or {}
+    assert lesson["status"] == "planned"                 # reopened
+    assert "student_done_on" not in meta                 # not 'done' anymore
+    assert "quiz_result" not in meta and "khan_result" not in meta  # fresh
+
+
 def test_migrate_carries_old_park_visits_into_travel_entries(db, student):
     """park_visits (park-only, no story) predates the state-first travel
     journal -- a family already running the old tracker has real rows in it
