@@ -34,6 +34,18 @@ def week_start(on: date | None = None) -> date:
     return on - timedelta(days=on.weekday())
 
 
+def next_school_day(on: date | None = None) -> date:
+    """The soonest school weekday on or after `on` -- `on` itself when it's
+    Mon-Fri, otherwise the coming Monday. The board grid is Monday-Friday only,
+    so anything scheduled for a weekend has no column to land on; callers that
+    want a card to show on the board (e.g. reopening a lesson) schedule it here
+    instead of a literal 'today' that might be a Saturday."""
+    on = on or date.today()
+    while on.weekday() >= 5:  # 5 = Saturday, 6 = Sunday
+        on += timedelta(days=1)
+    return on
+
+
 def week_dates(start: date, *, include_friday: bool = False) -> list[date]:
     """The scheduled dates for the week beginning `start`: Monday-Thursday,
     plus Friday itself when `include_friday=True`.

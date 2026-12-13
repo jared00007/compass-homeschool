@@ -378,9 +378,13 @@ def _render_review_card_body(lesson: dict, today_iso: str) -> None:
             key=f"reopen_lesson_{lesson['id']}", type="primary", width="stretch",
         ):
             removed = db.reopen_lesson(lesson["id"])
-            db.reschedule_lesson(lesson["id"], today_iso)
+            landing = weekly.next_school_day()
+            db.reschedule_lesson(lesson["id"], landing.isoformat())
             hrs = " (cleared the logged hours)" if removed else ""
-            st.toast(f"↩️ Reopened and put on today's board{hrs}.")
+            st.toast(
+                f"↩️ Reopened onto the board for {landing.strftime('%a %b %-d')}{hrs}. "
+                "Use 📅 on the card to move it to any day."
+            )
             st.rerun()
 
 
@@ -1223,8 +1227,13 @@ if mc_view == "records":
                         ):
                             lid = activity["lesson_id"]
                             db.reopen_lesson(lid)
-                            db.reschedule_lesson(lid, date.today().isoformat())
-                            st.toast("↩️ Reopened — it's back on today's board.")
+                            landing = weekly.next_school_day()
+                            db.reschedule_lesson(lid, landing.isoformat())
+                            st.toast(
+                                f"↩️ Reopened — it's on the board for "
+                                f"{landing.strftime('%a %b %-d')}. Use 📅 on the card to "
+                                "move it to any day."
+                            )
                             st.rerun()
                         delete_col = columns[2]
                     else:

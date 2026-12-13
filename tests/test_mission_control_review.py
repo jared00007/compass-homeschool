@@ -1208,7 +1208,7 @@ def test_reopen_a_mistakenly_approved_card_from_the_record_view(monkeypatch, tmp
     db.close()
     assert lesson["status"] == "planned"                 # back to do
     assert acts == []                                    # accidental hours cleared
-    assert (lesson["metadata"] or {}).get("planned_for") == datetime.date.today().isoformat()
+    assert (lesson["metadata"] or {}).get("planned_for") == weekly.next_school_day().isoformat()
 
 
 def test_reopen_right_from_the_activity_row_in_the_record(monkeypatch, tmp_path):
@@ -1248,7 +1248,7 @@ def test_reopen_right_from_the_activity_row_in_the_record(monkeypatch, tmp_path)
     db.close()
     assert lesson["status"] == "planned"                 # reopened
     assert acts == []                                    # the mistaken hours are gone
-    assert (lesson["metadata"] or {}).get("planned_for") == datetime.date.today().isoformat()
+    assert (lesson["metadata"] or {}).get("planned_for") == weekly.next_school_day().isoformat()
 
 
 def test_set_up_a_course_nudge_creates_the_course_in_one_click(monkeypatch, tmp_path):

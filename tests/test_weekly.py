@@ -25,6 +25,7 @@ from compass.weekly import (
     group_backlog_by_epic,
     is_backlogged,
     latest_per_day,
+    next_school_day,
     today_subject_status,
     week_dates,
     week_start,
@@ -51,6 +52,19 @@ def test_week_start_finds_the_monday(on, expected_monday):
 
 def test_week_start_defaults_to_today():
     assert week_start() == week_start(date.today())
+
+
+@pytest.mark.parametrize(
+    "on,expected",
+    [
+        (date(2026, 12, 14), date(2026, 12, 14)),  # Monday -> itself
+        (date(2026, 12, 18), date(2026, 12, 18)),  # Friday -> itself
+        (date(2026, 12, 12), date(2026, 12, 14)),  # Saturday -> Monday
+        (date(2026, 12, 13), date(2026, 12, 14)),  # Sunday -> Monday
+    ],
+)
+def test_next_school_day_skips_the_weekend(on, expected):
+    assert next_school_day(on) == expected
 
 
 def test_week_dates_is_monday_through_thursday_only():
